@@ -55,7 +55,7 @@ class Client:
                                headers={"Authorization": f"Bearer {token}"})
 
     @classmethod
-    def from_profile(cls, name: str | None = None, **kw) -> "Client":
+    def from_profile(cls, name: str | None = None, **kw) -> Client:
         p = load_profile(profile_name(name))
         return cls(p["server"], p["token"], **kw)
 

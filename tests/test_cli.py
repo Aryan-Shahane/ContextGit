@@ -5,7 +5,7 @@ from typer.testing import CliRunner
 
 from contextgit import drafts as dr
 from contextgit.cli import app
-from contextgit.client import Client, load_profile
+from contextgit.client import Client
 
 R = CliRunner()
 

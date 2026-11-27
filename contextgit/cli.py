@@ -73,6 +73,7 @@ def serve(host: str = "127.0.0.1", port: int = 8000, db: str = typer.Option(None
           insecure_cookies: bool = typer.Option(False, help="Allow non-Secure dashboard cookies (loopback testing only).")):
     """Run the shared backend."""
     import uvicorn
+
     from .api import create_app
     if host not in ("127.0.0.1", "localhost", "::1"):
         typer.secho("warning: non-loopback bind; put this behind HTTPS or a trusted private network.", fg="yellow", err=True)

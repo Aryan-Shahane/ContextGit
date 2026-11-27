@@ -5,14 +5,24 @@ import hashlib
 import json
 import re
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, update
 
 from . import merge as mg
 from . import versioning as vs
-from .models import (ApiToken, AuditEvent, Branch, Commit, Invitation, Membership, MergeRequest,
-                     User, WebSession, Workspace)
+from .models import (
+    ApiToken,
+    AuditEvent,
+    Branch,
+    Commit,
+    Invitation,
+    Membership,
+    MergeRequest,
+    User,
+    WebSession,
+    Workspace,
+)
 
 ROLE_RANK = {"viewer": 1, "editor": 2, "owner": 3}
 BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-/]{0,98}$")
@@ -42,11 +52,11 @@ class Unauthorized(ServiceError):
 
 
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _aware(d: datetime) -> datetime:
-    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
 
 
 def sha(s: str) -> str:

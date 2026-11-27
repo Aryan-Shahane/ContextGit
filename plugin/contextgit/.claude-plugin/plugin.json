@@ -1,0 +1,7 @@
+{
+  "name": "contextgit",
+  "version": "0.1.0",
+  "description": "Git-style branching and merging of shared AI context (skills + SessionStart hook). Requires the contextgit CLI and the contextgit MCP server.",
+  "author": { "name": "ContextGit contributors" },
+  "license": "MIT"
+}

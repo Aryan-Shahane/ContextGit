@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .client import config_dir
@@ -21,7 +21,7 @@ def stage(profile: str, workspace_id: str, workspace: str, branch: str, base_hea
     draft = {"id": "d_" + secrets.token_hex(6), "profile": profile, "workspace_id": workspace_id,
              "workspace": workspace, "branch": branch, "base_head": base_head, "patch": patch,
              "session_id": session_id, "note": note, "published": False,
-             "created_at": datetime.now(timezone.utc).isoformat()}
+             "created_at": datetime.now(UTC).isoformat()}
     f = _root(profile) / f"{draft['id']}.json"
     fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as fh:

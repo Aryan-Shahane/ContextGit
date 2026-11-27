@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "contextgit": {
+      "type": "stdio",
+      "command": "${CONTEXTGIT_BIN:-contextgit}",
+      "args": ["mcp"]
+    }
+  }
+}

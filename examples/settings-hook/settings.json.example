@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          { "type": "command", "command": "contextgit", "args": ["hook"], "timeout": 8 }
+        ]
+      }
+    ]
+  }
+}

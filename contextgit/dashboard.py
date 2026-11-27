@@ -46,6 +46,58 @@ def build_graph(g: dict) -> dict:
             "height": 50 + max(lane_of.values(), default=0) * 46 + 30, "lanes": names}
 
 
+def build_nodegraph(g: dict, mrs: list[dict], handoffs: list[dict], wid: str) -> dict:
+    """Layout for the full-screen node view: commits, handoffs and merge requests plus their edges."""
+    base = build_graph(g)
+    lane_y = {name: 60 + i * 90 for i, name in enumerate(base["lanes"])}
+    by_id = {n["id"]: n for n in base["nodes"]}
+    nodes, edges = [], []
+    scale = 90 / 70  # widen the commit spacing used by the small graph
+    for n in base["nodes"]:
+        x, y = int((n["x"] - 40) * scale) + 80, 60 + n["lane"] * 90
+        by_id[n["id"]]["nx"], by_id[n["id"]]["ny"] = x, y
+        nodes.append({"id": "c:" + n["id"], "type": "commit", "x": x, "y": y, "label": n["short"],
+                      "status": "merge" if n["merge"] else "commit", "agent": "",
+                      "title": n["msg"], "url": f"/ui/{wid}/diff?a=main&b={n['id']}"})
+    for c in g["commits"]:
+        for key, kind in (("parent", "parent"), ("merge_parent", "merge")):
+            if c[key] and c[key] in by_id and c["id"] in by_id:
+                edges.append({"from": "c:" + c[key], "to": "c:" + c["id"], "kind": kind})
+    head_of = {b["name"]: b["head"] for b in g["branches"]}
+    for b in g["branches"]:
+        h = by_id.get(b["head"])
+        if h:
+            nodes.append({"id": "b:" + b["name"], "type": "branch", "x": h["nx"], "y": h["ny"] - 30,
+                          "label": b["name"], "status": "branch", "agent": "", "title": f"branch {b['name']}",
+                          "url": f"/ui/{wid}/branch/{b['name']}"})
+            edges.append({"from": "b:" + b["name"], "to": "c:" + b["head"], "kind": "ref"})
+    for hf in handoffs:
+        base_n = by_id.get(hf["base_commit"])
+        if not base_n:
+            continue
+        lane = lane_y.get(hf["branch"], base_n["ny"] + 45)
+        nodes.append({"id": "h:" + hf["id"], "type": "handoff", "x": base_n["nx"] + 55, "y": lane - 32,
+                      "label": f"{hf['from_agent']}→{hf['to_agent']}", "status": hf["status"], "agent": hf["to_agent"],
+                      "title": f"task {hf['task_id']} · depth {hf['depth']} · branch {hf['branch']}",
+                      "url": f"/ui/{wid}/branch/{hf['branch']}"})
+        edges.append({"from": "c:" + hf["base_commit"], "to": "h:" + hf["id"], "kind": "handoff"})
+        if hf["parent_id"]:
+            edges.append({"from": "h:" + hf["parent_id"], "to": "h:" + hf["id"], "kind": "request"})
+    for m in mrs:
+        s_n, t_n = by_id.get(m["source_head"]), by_id.get(m["target_head"])
+        if not (s_n and t_n):
+            continue
+        nodes.append({"id": "m:" + m["id"], "type": "mr", "x": max(s_n["nx"], t_n["nx"]) + 50,
+                      "y": (s_n["ny"] + t_n["ny"]) // 2, "label": f"MR {m['source']}→{m['target']}",
+                      "status": m["status"], "agent": "", "title": f"merge request by {m['author']} ({m['status']})",
+                      "url": f"/ui/{wid}/mr/{m['id']}"})
+        edges.append({"from": "c:" + m["source_head"], "to": "m:" + m["id"], "kind": "mr"})
+        edges.append({"from": "m:" + m["id"], "to": "c:" + m["target_head"], "kind": "mr"})
+    ids = {n["id"] for n in nodes}
+    edges = [e for e in edges if e["from"] in ids and e["to"] in ids]
+    return {"nodes": nodes, "edges": edges, "lanes": [{"name": k, "y": v} for k, v in lane_y.items()], "head_of": head_of}
+
+
 def make_router(app) -> APIRouter:
     r = APIRouter()
     factory = app.state.factory
@@ -175,6 +227,13 @@ def make_router(app) -> APIRouter:
         return page(request, "overview.html", info=svc.workspace_info(s, user, wid), wid=wid,
                     branches=svc.list_branches(s, user, wid), mrs=svc.list_mrs(s, user, wid),
                     graph=build_graph(svc.graph(s, user, wid)), history=svc.history(s, user, wid, "main", 15))
+
+    @r.get("/ui/{ws}/graph", response_class=HTMLResponse)
+    @authed
+    def graph_page(request, s, user, ws: str):
+        wid = svc.resolve_workspace(s, user, ws)
+        data = build_nodegraph(svc.graph(s, user, wid), svc.list_mrs(s, user, wid), svc.list_handoffs(s, user, wid), wid)
+        return page(request, "graph.html", wid=wid, info=svc.workspace_info(s, user, wid), data=data)
 
     @r.get("/ui/{ws}/branch/{name:path}", response_class=HTMLResponse)
     @authed

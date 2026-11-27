@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block title %}{{ info.name }} · ContextGit{% endblock %}{% block body %}
 <h1>{{ info.name }} <span class="tag modified">{{ info.role }}</span></h1>
-<h2>Commit graph</h2>
+<h2>Commit graph <a href="/ui/{{ wid }}/graph" class="btn sec">Open full-screen node view</a></h2>
 <div class="graph"><svg role="img" aria-label="Commit graph for {{ info.name }}; see the history table below for the same data" width="{{ graph.width }}" height="{{ graph.height }}" viewBox="0 0 {{ graph.width }} {{ graph.height }}">
 {% for e in graph.edges %}<line x1="{{ e.x1 }}" y1="{{ e.y1 }}" x2="{{ e.x2 }}" y2="{{ e.y2 }}" stroke="{{ '#92400e' if e.kind=='merge' else '#78716c' }}" stroke-width="2"{% if e.kind=='merge' %} stroke-dasharray="4 3"{% endif %}/>{% endfor %}
 {% for n in graph.nodes %}<circle cx="{{ n.x }}" cy="{{ n.y }}" r="{{ 8 if n.merge else 6 }}" fill="{{ '#0f766e' if n.lane==0 else '#1c1917' }}"><title>{{ n.short }} {{ n.msg }}</title></circle>{% endfor %}

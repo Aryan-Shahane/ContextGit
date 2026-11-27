@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Graph · {{ info.name }}{% endblock %}
+{% block body %}
+<div class="gwrap">
+<div class="row gbar"><a href="/ui/{{ wid }}">← {{ info.name }}</a>
+<label><input type="checkbox" id="f-handoff" checked> Handoffs</label>
+<label><input type="checkbox" id="f-mr" checked> Merge requests</label>
+<button class="sec" id="z-in" aria-label="Zoom in">+</button><button class="sec" id="z-out" aria-label="Zoom out">−</button><button class="sec" id="z-fit">Fit</button>
+<a class="btn" href="/ui/{{ wid }}/graph">Refresh</a>
+<span class="mut">Shapes: ● commit · ◆ handoff · ■ merge request · ▭ branch. Read-only; actions open the review screens.</span></div>
+<div class="gmain"><svg id="g" role="img" tabindex="0" aria-label="Context graph for {{ info.name }}. Use arrow keys to pan, plus and minus to zoom. The same data is in the table below."></svg>
+<aside id="panel" class="card" aria-live="polite"><strong>Select a node</strong><p class="mut">Click or press Enter on a node for details.</p></aside></div>
+<details class="card"><summary>Table view (same data)</summary><table><thead><tr><th>Type</th><th>Label</th><th>Status</th><th>Detail</th></tr></thead><tbody>
+{% for n in data.nodes %}<tr><td>{{ n.type }}</td><td>{{ n.label }}</td><td>{{ n.status }}</td><td>{{ n.title }}</td></tr>{% endfor %}</tbody></table></details>
+</div>
+<script id="graph-data" type="application/json">{{ data|tojson }}</script>
+<script src="/static/graph.js"></script>
+{% endblock %}

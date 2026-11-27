@@ -103,3 +103,26 @@ def test_graph_diff_and_mr_review_flow(world):
     ents = a.context("hack", "main")["commit"]["snapshot"]["entries"]
     assert ents["architecture.database"]["value"] == "PostgreSQL" and "architecture.cache" not in ents
     assert "architecture.auth" in ents
+
+
+def test_node_graph_page(world):
+    s, wid, a = world["server"], world["wid"], world["a"]
+    a.set_autonomy("hack", True)
+    h = a.create_handoff("hack", from_agent="claude", to_agent="codex", task_id="t1",
+                         prompt="</script><script>alert(1)</script>")
+    mr = a.open_mr("hack", "backend", "main")
+    ca = login(s, world["tokens"][0])
+    html = ca.get(f"/ui/{wid}/graph")
+    assert html.status_code == 200
+    body = html.text
+    assert "</script><script>alert(1)" not in body and 'id="graph-data"' in body
+    import json as _j
+    raw = body.split('id="graph-data" type="application/json">')[1].split("</script>")[0]
+    data = _j.loads(raw.replace("\\u003c", "<").replace("\\u003e", ">").replace("\\u0026", "&"))
+    types = {n["type"] for n in data["nodes"]}
+    assert {"commit", "branch", "handoff", "mr"} <= types
+    assert any(n["id"] == "h:" + h["id"] for n in data["nodes"]) and any(n["id"] == "m:" + mr["id"] for n in data["nodes"])
+    ids = {n["id"] for n in data["nodes"]}
+    assert all(e["from"] in ids and e["to"] in ids for e in data["edges"])
+    assert httpx.get(s.url + "/static/graph.js").status_code == 200
+    assert login(s, world["tokens"][2]).get(f"/ui/{wid}/graph").status_code == 404  # non-member

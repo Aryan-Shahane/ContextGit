@@ -31,6 +31,9 @@ Use `contextgit --help` for every command. Two users on one machine: `--profile 
 ## Resume scenario
 `python scripts/demo.py` runs it (Scenario B). Manually: create a workspace from `examples/resume/initial`, branch `tesla-backend` and `nvidia-ai`, add tailored files there, then `contextgit mr open`, deselect job-specific items with `contextgit mr select MR_ID --key emphasis.tesla-backend --deselect` (and `--file` for files), and merge.
 
+## Node view
+The dashboard has a full-screen, read-only node graph at `/ui/<workspace>/graph` (commits, branches, handoffs, merge requests; pan/zoom, filters, table fallback). Not yet checked in a real browser.
+
 ## Multiple models
 See [docs/multi-agent.md](docs/multi-agent.md): per-agent branches, fan-out/fan-in via review, and opt-in autonomous handoffs.
 

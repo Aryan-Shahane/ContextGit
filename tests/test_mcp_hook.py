@@ -58,8 +58,9 @@ async def test_mcp_tools_list_and_no_approval_tools(two):
         await s.initialize()
         names = {t.name for t in (await s.list_tools()).tools}
     assert names == {"context_status", "get_context", "list_branches", "create_branch", "diff_context",
-                     "context_history", "stage_context", "open_merge_request", "get_merge_request"}
-    assert not any(n in names for n in ("commit", "merge", "invite", "approve", "merge_mr"))
+                     "context_history", "stage_context", "open_merge_request", "get_merge_request",
+                     "request_handoff", "list_handoffs"}
+    assert not any(n in names for n in ("commit", "merge", "invite", "approve", "merge_mr", "autonomy", "approve_handoff"))
 
 
 async def test_mcp_branch_isolation_and_staging_local_only(two):

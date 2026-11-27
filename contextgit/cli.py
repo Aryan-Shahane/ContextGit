@@ -476,6 +476,139 @@ def agents_setup(agent: str, snippet: bool = typer.Option(False, help="Print con
     typer.echo(out)
 
 
+handoff_app = typer.Typer(help="Cross-agent handoffs (approval, run).", no_args_is_help=True)
+fanout_app = typer.Typer(help="Run several agents in parallel on one task, then merge via review.", no_args_is_help=True)
+app.add_typer(handoff_app, name="handoff")
+app.add_typer(fanout_app, name="fanout")
+
+
+def _wsinfo(c, workspace):
+    wi = c.workspace(_ws(workspace))
+    return wi["id"], wi["name"]
+
+
+@app.command()
+@guarded
+def autonomy(state: str = typer.Argument(..., help="on | off"), workspace: str = typer.Option(None, "--workspace", "-w"),
+             profile: str = PROFILE):
+    """Owner-only: allow agent-requested handoffs to launch without per-task approval."""
+    if state not in ("on", "off"):
+        fail("state must be on or off")
+    r = client(profile).set_autonomy(_ws(workspace), state == "on")
+    typer.echo(f"autonomous handoffs: {'ON' if r['autonomy_enabled'] else 'off'}")
+
+
+@handoff_app.command("list")
+@guarded
+def handoff_list(task: str = typer.Option(None, "--task"), workspace: str = typer.Option(None, "--workspace", "-w"),
+                 profile: str = PROFILE):
+    for h in client(profile).handoffs(_ws(workspace), task):
+        typer.echo(f"{h['id']}\t{h['task_id']}\t{h['from_agent']}->{h['to_agent']}\t{h['status']}\tdepth={h['depth']}\t{h['branch']}")
+
+
+@handoff_app.command("approve")
+@guarded
+def handoff_approve(hid: str, workspace: str = typer.Option(None, "--workspace", "-w"), profile: str = PROFILE):
+    typer.echo(client(profile).decide_handoff(_ws(workspace), hid, True)["status"])
+
+
+@handoff_app.command("reject")
+@guarded
+def handoff_reject(hid: str, workspace: str = typer.Option(None, "--workspace", "-w"), profile: str = PROFILE):
+    typer.echo(client(profile).decide_handoff(_ws(workspace), hid, False)["status"])
+
+
+@handoff_app.command("run")
+@guarded
+def handoff_run(hid: str, workspace: str = typer.Option(None, "--workspace", "-w"),
+                allow_writes: bool = typer.Option(False, help="Codex only: workspace-write sandbox."), profile: str = PROFILE):
+    """Run one APPROVED handoff in your own logged-in agent CLI (headless, read-only by default)."""
+    from . import runner
+    c = client(profile)
+    wid, wname = _wsinfo(c, workspace)
+    h = next((x for x in c.handoffs(wid) if x["id"] == hid), None)
+    if not h:
+        fail("handoff not found")
+    try:
+        code = runner.run_handoff(c, wid, wname, h, profile_name(profile), allow_writes=allow_writes)
+    except PermissionError as e:
+        fail(str(e))
+    typer.echo(f"{h['to_agent']} exited {code}; review staged drafts with `contextgit drafts list`")
+
+
+@fanout_app.command("run")
+@guarded
+def fanout_run(task: str = typer.Option(..., "--task", help="Prompt given to every agent"),
+               agents: str = typer.Option("claude,codex,gemini", "--agents"),
+               task_id: str = typer.Option(None, "--task-id"), base: str = typer.Option("main", "--base"),
+               allow_writes: bool = False, workspace: str = typer.Option(None, "--workspace", "-w"), profile: str = PROFILE):
+    """One branch per agent from the same base commit; all run in parallel (you started it, so no extra approval)."""
+    import secrets
+    from concurrent.futures import ThreadPoolExecutor
+
+    from . import runner
+    c = client(profile)
+    wid, wname = _wsinfo(c, workspace)
+    tid = task_id or "task-" + secrets.token_hex(3)
+    names = [a.strip() for a in agents.split(",") if a.strip()]
+    hs = [c.create_handoff(wid, from_agent="human", to_agent=a, prompt=task, task_id=tid, base_ref=base,
+                           human_initiated=True) for a in names]
+    for h in hs:
+        typer.echo(f"{h['to_agent']}: branch {h['branch']} from {h['base_commit'][:8]}")
+    pname = profile_name(profile)
+    with ThreadPoolExecutor(max_workers=len(hs)) as ex:
+        codes = list(ex.map(lambda h: runner.run_handoff(Client.from_profile(profile), wid, wname, h, pname,
+                                                         allow_writes=allow_writes), hs))
+    for h, code in zip(hs, codes):
+        typer.echo(f"{h['to_agent']} exit={code}")
+    typer.echo(f"next: contextgit fanout commit {tid}  (review + publish each agent's staged draft)")
+
+
+@fanout_app.command("commit")
+@guarded
+def fanout_commit(task_id: str, yes: bool = typer.Option(False, "--yes", help="Skip confirmation (tests only)."),
+                  workspace: str = typer.Option(None, "--workspace", "-w"), profile: str = PROFILE):
+    """Show and publish each agent's staged draft to ITS OWN branch (never main), one confirmation each."""
+    c = client(profile)
+    wid, _ = _wsinfo(c, workspace)
+    pname = profile_name(profile)
+    mine = {h["branch"]: h for h in c.handoffs(wid, task_id)}
+    for d in dr.list_drafts(pname):
+        if d["workspace_id"] != wid or d["branch"] not in mine or d["published"]:
+            continue
+        h = mine[d["branch"]]
+        head = next(b["head"] for b in c.branches(wid) if b["name"] == d["branch"])
+        if head != d["base_head"]:
+            typer.echo(f"skip {d['id']}: stale"); continue
+        typer.echo(f"--- {h['to_agent']} ({d['branch']}) ---")
+        typer.echo(render_diff(_draft_diff(c, d)))
+        if yes or typer.confirm(f"Commit {h['to_agent']}'s draft to {d['branch']}?"):
+            c.commit(wid, d["branch"], head, f"{h['to_agent']}: {h['task_id']}", patch=d["patch"])
+            dr.mark_published(pname, d["id"])
+            typer.echo("committed")
+    typer.echo(f"next: contextgit fanout synthesize {task_id} --agent claude")
+
+
+@fanout_app.command("synthesize")
+@guarded
+def fanout_synthesize(task_id: str, agent: str = typer.Option("claude", "--agent"), allow_writes: bool = False,
+                      workspace: str = typer.Option(None, "--workspace", "-w"), profile: str = PROFILE):
+    """A chosen agent proposes ONE merged patch on a new branch from the per-agent branches. You review it as usual."""
+    from . import runner
+    c = client(profile)
+    wid, wname = _wsinfo(c, workspace)
+    branches = [h["branch"] for h in c.handoffs(wid, task_id) if h["from_agent"] == "human"]
+    if len(branches) < 2:
+        fail("need at least two agent branches for this task")
+    prompt = (f"Synthesize the work of {len(branches)} agents into one proposal. Use diff_context to compare "
+              f"main with each of: {', '.join(branches)}. Stage a single patch on YOUR branch that keeps points of "
+              "agreement. Where agents disagree, keep each claim as a separate entry with status 'proposed' (or an "
+              "open_question) and note which agent said it. Do not decide disagreements and do not mark anything accepted.")
+    h = c.create_handoff(wid, from_agent="human", to_agent=agent, prompt=prompt, task_id=task_id, human_initiated=True)
+    code = runner.run_handoff(c, wid, wname, h, profile_name(profile), allow_writes=allow_writes)
+    typer.echo(f"synthesizer exit={code}; branch {h['branch']}. Review: contextgit drafts list")
+
+
 @app.command()
 def mcp():
     """Run the local stdio MCP bridge (register with `claude mcp add`)."""

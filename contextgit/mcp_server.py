@@ -168,6 +168,45 @@ def get_merge_request(mr_id: str, workspace: str | None = None) -> dict:
         return {"ok": False, "error": str(e)}
 
 
+@mcp.tool()
+def request_handoff(to_agent: str, prompt: str, task_id: str | None = None, base_ref: str = "main",
+                    workspace: str | None = None) -> dict:
+    """Ask another agent (claude | codex | gemini) to work on a task on its own branch.
+
+    Guardrails are enforced by the server: depth <= 2, <= 6 handoffs per task. Unless the workspace owner
+    enabled autonomy, the request stays 'pending' until a human approves it with `contextgit handoff approve`.
+    The other agent can only stage drafts; it cannot commit or merge. Only call when the task clearly needs it.
+    """
+    from . import runner
+    try:
+        ws, _ = _binding(workspace, "x")
+        env = os.environ
+        h = _client().create_handoff(
+            ws, from_agent=env.get("CONTEXTGIT_AGENT", "claude"), to_agent=to_agent, prompt=prompt,
+            task_id=task_id or env.get("CONTEXTGIT_TASK_ID") or "task-" + os.urandom(3).hex(),
+            base_ref=base_ref, parent_id=env.get("CONTEXTGIT_HANDOFF_ID"))
+        launched = False
+        if h["status"] == "approved":
+            runner.launch_detached(h["id"], ws, profile_name(env.get("CONTEXTGIT_PROFILE")))
+            launched = True
+    except ApiError as e:
+        return _err(e)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "handoff": h, "launched": launched,
+            "next_step": None if launched else f"Human approval needed: contextgit handoff approve {h['id']} -w {ws}"}
+
+
+@mcp.tool()
+def list_handoffs(task_id: str | None = None, workspace: str | None = None) -> dict:
+    """Handoffs in this workspace (optionally one task) with their status."""
+    try:
+        ws, _ = _binding(workspace, "x")
+        return {"ok": True, "handoffs": _client().handoffs(ws, task_id)}
+    except (ApiError, ValueError) as e:
+        return {"ok": False, "error": str(e)}
+
+
 def _summ(mr: dict) -> dict:
     return {k: mr[k] for k in ("id", "source", "target", "status", "base", "source_head", "target_head",
                                "clean_changes", "conflicts", "advisory_duplicates", "can_merge") if k in mr}

@@ -54,6 +54,25 @@ class ReviewIn(Strict):
     resolutions: list[dict[str, Any]] = []
 
 
+class AutonomyIn(Strict):
+    enabled: bool
+
+
+class HandoffIn(Strict):
+    from_agent: str = "human"
+    to_agent: str
+    prompt: str
+    task_id: str
+    base_ref: str = "main"
+    parent_id: str | None = None
+    human_initiated: bool = False
+
+
+class HandoffReport(Strict):
+    status: str
+    exit_code: int | None = None
+
+
 def create_app(db_path: str | None = None, *, secure_cookies: bool = False) -> FastAPI:
     engine = make_engine(db_path)
     init_db(engine)
@@ -188,5 +207,31 @@ def create_app(db_path: str | None = None, *, secure_cookies: bool = False) -> F
     @app.post("/workspaces/{workspace}/merge-requests/{mr_id}/merge")
     def mr_merge(mr_id: str, ws=Depends(ws_of), user=Depends(current_user), s=Depends(db)):
         return svc.merge_mr(s, user, ws, mr_id)
+
+    @app.post("/workspaces/{workspace}/autonomy")
+    def autonomy(body: AutonomyIn, ws=Depends(ws_of), user=Depends(current_user), s=Depends(db)):
+        return svc.set_autonomy(s, user, ws, body.enabled)
+
+    @app.post("/workspaces/{workspace}/handoffs", status_code=201)
+    def handoff_new(body: HandoffIn, ws=Depends(ws_of), user=Depends(current_user), s=Depends(db)):
+        return svc.create_handoff(s, user, ws, from_agent=body.from_agent, to_agent=body.to_agent, prompt=body.prompt,
+                                  task_id=body.task_id, base_ref=body.base_ref, parent_id=body.parent_id,
+                                  human_initiated=body.human_initiated)
+
+    @app.get("/workspaces/{workspace}/handoffs")
+    def handoff_list(task_id: str | None = None, ws=Depends(ws_of), user=Depends(current_user), s=Depends(db)):
+        return svc.list_handoffs(s, user, ws, task_id)
+
+    @app.post("/workspaces/{workspace}/handoffs/{hid}/approve")
+    def handoff_approve(hid: str, ws=Depends(ws_of), user=Depends(current_user), s=Depends(db)):
+        return svc.decide_handoff(s, user, ws, hid, True)
+
+    @app.post("/workspaces/{workspace}/handoffs/{hid}/reject")
+    def handoff_reject(hid: str, ws=Depends(ws_of), user=Depends(current_user), s=Depends(db)):
+        return svc.decide_handoff(s, user, ws, hid, False)
+
+    @app.post("/workspaces/{workspace}/handoffs/{hid}/report")
+    def handoff_report(hid: str, body: HandoffReport, ws=Depends(ws_of), user=Depends(current_user), s=Depends(db)):
+        return svc.report_handoff(s, user, ws, hid, body.status, body.exit_code)
 
     return app

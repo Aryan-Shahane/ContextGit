@@ -16,6 +16,7 @@ from .models import (
     AuditEvent,
     Branch,
     Commit,
+    Handoff,
     Invitation,
     Membership,
     MergeRequest,
@@ -510,3 +511,106 @@ def merge_mr(s, user: User, ws_id: str, mr_id: str) -> dict:
     audit(s, ws_id, user.id, "mr.merge", mr.id)
     s.expire(mr)
     return mr_dict(s, mr)
+
+
+# ---------------- multi-agent handoffs ----------------
+AGENT_NAMES = ("claude", "codex", "gemini")
+MAX_DEPTH = 2            # human=0 -> agent request=1 -> its sub-request=2; deeper is refused
+MAX_PER_TASK = 6         # total handoffs per task
+MAX_PROMPT = 8000
+
+
+def set_autonomy(s, user: User, ws_id: str, enabled: bool) -> dict:
+    require_role(s, user, ws_id, "owner")
+    s.get(Workspace, ws_id).autonomy_enabled = bool(enabled)
+    audit(s, ws_id, user.id, "autonomy.on" if enabled else "autonomy.off")
+    return {"autonomy_enabled": bool(enabled)}
+
+
+def handoff_dict(h: Handoff) -> dict:
+    return {"id": h.id, "task_id": h.task_id, "parent_id": h.parent_id, "depth": h.depth,
+            "from_agent": h.from_agent, "to_agent": h.to_agent, "prompt": h.prompt, "base_commit": h.base_commit_id,
+            "branch": h.branch, "status": h.status, "exit_code": h.exit_code, "created_at": h.created_at.isoformat()}
+
+
+def create_handoff(s, user: User, ws_id: str, *, from_agent: str, to_agent: str, prompt: str, task_id: str,
+                   base_ref: str = "main", parent_id: str | None = None, human_initiated: bool = False) -> dict:
+    """human_initiated=True (CLI fan-out run by the person) is approved by definition.
+
+    Agent-initiated requests are 'approved' only if the owner enabled autonomy; otherwise 'pending'.
+    """
+    require_role(s, user, ws_id, "editor")
+    if to_agent not in AGENT_NAMES or (from_agent not in AGENT_NAMES and from_agent != "human"):
+        raise ServiceError(f"agents must be one of {AGENT_NAMES}")
+    if not prompt.strip() or len(prompt) > MAX_PROMPT:
+        raise ServiceError(f"prompt must be 1-{MAX_PROMPT} characters")
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_\-]{0,40}$", task_id):
+        raise ServiceError("invalid task id")
+    depth = 0
+    if parent_id:
+        parent = s.get(Handoff, parent_id)
+        if not parent or parent.workspace_id != ws_id:
+            raise NotFound("parent handoff not found")
+        depth = parent.depth + 1
+    elif not human_initiated:
+        depth = 1
+    if depth > MAX_DEPTH:
+        raise Conflict(f"handoff depth limit ({MAX_DEPTH}) reached")
+    n = s.scalar(select(func.count()).select_from(Handoff).where(Handoff.workspace_id == ws_id,
+                                                                  Handoff.task_id == task_id)) or 0
+    if n >= MAX_PER_TASK:
+        raise Conflict(f"task {task_id!r} reached its limit of {MAX_PER_TASK} handoffs")
+    base = resolve_ref(s, ws_id, base_ref)
+    short = secrets.token_hex(3)
+    branch = f"{task_id}-{to_agent}-{short}"
+    s.add(Branch(workspace_id=ws_id, name=branch, head_commit_id=base.id, creator_id=user.id))
+    w = s.get(Workspace, ws_id)
+    status = "approved" if (human_initiated or w.autonomy_enabled) else "pending"
+    h = Handoff(workspace_id=ws_id, task_id=task_id, parent_id=parent_id, depth=depth, from_agent=from_agent,
+                to_agent=to_agent, prompt=prompt, base_commit_id=base.id, branch=branch, status=status,
+                creator_id=user.id)
+    s.add(h)
+    s.flush()
+    audit(s, ws_id, user.id, f"handoff.create.{status}", h.id)
+    return handoff_dict(h)
+
+
+def _get_handoff(s, user: User, ws_id: str, hid: str) -> Handoff:
+    h = s.get(Handoff, hid)
+    if not h or h.workspace_id != ws_id:
+        raise NotFound("handoff not found")
+    return h
+
+
+def list_handoffs(s, user: User, ws_id: str, task_id: str | None = None) -> list[dict]:
+    require_role(s, user, ws_id, "viewer")
+    q = select(Handoff).where(Handoff.workspace_id == ws_id).order_by(Handoff.created_at)
+    if task_id:
+        q = q.where(Handoff.task_id == task_id)
+    return [handoff_dict(h) for h in s.scalars(q)]
+
+
+def decide_handoff(s, user: User, ws_id: str, hid: str, approve: bool) -> dict:
+    role = require_role(s, user, ws_id, "editor")
+    h = _get_handoff(s, user, ws_id, hid)
+    if h.creator_id != user.id and role != "owner":
+        raise Forbidden("only the requester or an owner can decide a handoff")
+    if h.status != "pending":
+        raise Conflict(f"handoff is {h.status}")
+    h.status = "approved" if approve else "rejected"
+    audit(s, ws_id, user.id, f"handoff.{h.status}", h.id)
+    return handoff_dict(h)
+
+
+def report_handoff(s, user: User, ws_id: str, hid: str, status: str, exit_code: int | None) -> dict:
+    """Runner reports lifecycle. Only the creator may report; only approved handoffs may run."""
+    require_role(s, user, ws_id, "editor")
+    h = _get_handoff(s, user, ws_id, hid)
+    if h.creator_id != user.id:
+        raise Forbidden("only the requester's machine may run or report this handoff")
+    allowed = {"approved": {"running"}, "running": {"done", "failed"}}
+    if status not in allowed.get(h.status, set()):
+        raise Conflict(f"cannot move handoff from {h.status} to {status}")
+    h.status, h.exit_code = status, exit_code
+    audit(s, ws_id, user.id, f"handoff.{status}", h.id)
+    return handoff_dict(h)

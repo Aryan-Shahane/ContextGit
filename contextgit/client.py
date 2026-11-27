@@ -96,3 +96,9 @@ class Client:
         return self._req("POST", f"/workspaces/{ws}/merge-requests/{mr_id}/review",
                          json={"selections": list(selections), "resolutions": list(resolutions)})
     def merge(self, ws, mr_id): return self._req("POST", f"/workspaces/{ws}/merge-requests/{mr_id}/merge")
+
+    def set_autonomy(self, ws, enabled): return self._req("POST", f"/workspaces/{ws}/autonomy", json={"enabled": enabled})
+    def handoffs(self, ws, task_id=None): return self._req("GET", f"/workspaces/{ws}/handoffs", params={"task_id": task_id} if task_id else None)
+    def create_handoff(self, ws, **body): return self._req("POST", f"/workspaces/{ws}/handoffs", json=body)
+    def decide_handoff(self, ws, hid, approve): return self._req("POST", f"/workspaces/{ws}/handoffs/{hid}/{'approve' if approve else 'reject'}")
+    def report_handoff(self, ws, hid, status, exit_code=None): return self._req("POST", f"/workspaces/{ws}/handoffs/{hid}/report", json={"status": status, "exit_code": exit_code})

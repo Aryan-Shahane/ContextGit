@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -49,6 +49,7 @@ class Workspace(Base):
     name: Mapped[str] = mapped_column(String(100), unique=True)
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    autonomy_enabled: Mapped[bool] = mapped_column(Boolean, default=False)  # opt-in autonomous handoffs
 
 
 class Membership(Base):
@@ -123,4 +124,24 @@ class AuditEvent(Base):
     actor_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     operation: Mapped[str] = mapped_column(String(64))
     entity_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Handoff(Base):
+    """A request for another agent/model to work on a task, on its own branch."""
+    __tablename__ = "handoffs"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    task_id: Mapped[str] = mapped_column(String(64), index=True)
+    parent_id: Mapped[str | None] = mapped_column(ForeignKey("handoffs.id"), nullable=True)
+    depth: Mapped[int] = mapped_column(Integer, default=0)
+    from_agent: Mapped[str] = mapped_column(String(16))
+    to_agent: Mapped[str] = mapped_column(String(16))
+    prompt: Mapped[str] = mapped_column(Text)
+    base_commit_id: Mapped[str] = mapped_column(ForeignKey("commits.id"))
+    branch: Mapped[str] = mapped_column(String(100))
+    # pending (needs human) | approved | running | done | failed | rejected
+    status: Mapped[str] = mapped_column(String(10), default="pending")
+    exit_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    creator_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

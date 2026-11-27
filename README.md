@@ -31,6 +31,9 @@ Use `contextgit --help` for every command. Two users on one machine: `--profile 
 ## Resume scenario
 `python scripts/demo.py` runs it (Scenario B). Manually: create a workspace from `examples/resume/initial`, branch `tesla-backend` and `nvidia-ai`, add tailored files there, then `contextgit mr open`, deselect job-specific items with `contextgit mr select MR_ID --key emphasis.tesla-backend --deselect` (and `--file` for files), and merge.
 
+## Multiple models
+See [docs/multi-agent.md](docs/multi-agent.md): per-agent branches, fan-out/fan-in via review, and opt-in autonomous handoffs.
+
 ## Claude Code
 See [docs/claude-setup.md](docs/claude-setup.md). Architecture: [docs/architecture.md](docs/architecture.md). Demo: [docs/demo.md](docs/demo.md).
 
@@ -45,4 +48,5 @@ See [docs/claude-setup.md](docs/claude-setup.md). Architecture: [docs/architectu
 - Partial merges: excluded changes stay on the source branch but later three-way merges may treat them as already merged; re-propose them in a new commit.
 - SQLite single-node only (PostgreSQL untested). The schema is created with `create_all` at startup; **Alembic migrations are not wired up yet**, so schema changes need a manual migration.
 - Not exercised live: a real Claude Code model session and a cross-device run. `claude plugin validate` and `claude mcp add/list` were run against Claude Code 2.1.332.
+- Multi-agent fan-out and autonomous handoffs are tested with a fake agent only, not real Codex/Gemini. New columns/tables need a fresh database (no migrations yet).
 - Requires the `mcp` 1.x SDK (`mcp<2`); the 2.x line renamed FastMCP.

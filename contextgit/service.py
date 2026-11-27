@@ -243,6 +243,7 @@ def create_branch(s, user: User, ws_id: str, name: str, from_ref: str) -> Branch
     c = resolve_ref(s, ws_id, from_ref)
     b = Branch(workspace_id=ws_id, name=name, head_commit_id=c.id, creator_id=user.id)
     s.add(b)
+    s.flush()
     audit(s, ws_id, user.id, "branch.create", name)
     return b
 

@@ -1,0 +1,5 @@
+{
+  "experience.acme.backend": {"kind": "fact", "title": "Backend engineer at Acme Widgets", "value": "Built and operated order-processing services in Python (2021-2024).", "status": "accepted", "provenance": {"source": "verified by owner (fictional)"}},
+  "experience.acme.oncall": {"kind": "fact", "title": "On-call rotation", "value": "Participated in a weekly on-call rotation for payments services.", "status": "accepted", "provenance": {"source": "verified by owner (fictional)"}},
+  "skills.python": {"kind": "fact", "title": "Python", "value": "Five years of professional Python.", "status": "accepted", "provenance": {"source": "verified by owner (fictional)"}}
+}

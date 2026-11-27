@@ -1,0 +1,4 @@
+{
+  "project.goal": {"kind": "fact", "title": "Project goal", "value": "Build a collaborative AI application.", "status": "accepted", "provenance": {"source": "fictional demo fixture"}},
+  "architecture.database": {"kind": "decision", "title": "Database selection", "value": "Undecided", "status": "proposed", "provenance": {"source": "fictional demo fixture"}}
+}

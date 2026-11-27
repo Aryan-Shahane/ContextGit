@@ -31,3 +31,7 @@ The launcher passes workspace/branch/profile/loaded-commit through environment v
 - `/contextgit:pull` adds newer context but cannot remove older context from a running session. Start a fresh session for a clean state.
 - Claude's own permissions still apply: a model with shell access could try to run `contextgit commit`; that command asks for interactive confirmation and shows the diff, so keep Bash approvals for it on "ask".
 - ContextGit never touches Claude credentials, transcripts or global config.
+
+## Other agents (Codex CLI, Gemini CLI)
+`contextgit agents list` shows what is installed; `contextgit agents setup codex|gemini|claude` prints the registration command, and `--snippet` prints config that forwards the non-secret session variables (`CONTEXTGIT_WORKSPACE`, `CONTEXTGIT_BRANCH`, ...). Nothing is executed or written for you.
+`contextgit start --agent codex|gemini` launches a fresh session with those variables set. Codex and Gemini have no SessionStart hook wired up here, so ask the agent to call the `get_context` MCP tool first. **Not verified against real Codex/Gemini installs** (not available in the build sandbox); the command shapes come from vendor docs and are unit-tested only.

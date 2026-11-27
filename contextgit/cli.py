@@ -423,22 +423,57 @@ def mr_merge(mr_id: str, workspace: str = typer.Option(None, "--workspace", "-w"
 @app.command()
 @guarded
 def start(workspace: str = typer.Option(..., "--workspace", "-w"), branch_: str = typer.Option(..., "--branch", "-b"),
+          agent: str = typer.Option("claude", "--agent", "-a", help="claude | codex | gemini"),
           profile: str = PROFILE, dry_run: bool = typer.Option(False, help="Print what would run and exit.")):
-    """Launch a NEW interactive `claude` session bound to workspace/branch (no --continue/--resume)."""
+    """Launch a NEW interactive agent session (default claude) bound to workspace/branch; never resumes."""
+    from . import agents as ag
+    try:
+        spec = ag.get(agent)
+    except ValueError as e:
+        fail(str(e))
     c = client(profile)
     ctx = c.context(workspace, branch_)["commit"]
     wi = c.workspace(workspace)
     env = dict(os.environ, CONTEXTGIT_WORKSPACE=wi["id"], CONTEXTGIT_WORKSPACE_NAME=wi["name"],
                CONTEXTGIT_BRANCH=branch_, CONTEXTGIT_PROFILE=profile_name(profile),
                CONTEXTGIT_LOADED_COMMIT=ctx["id"])
-    exe = shutil.which("claude")
+    exe = shutil.which(spec.exe)
     if dry_run:
-        typer.echo(f"would run: {exe or 'claude'} (workspace={wi['name']} branch={branch_} commit={ctx['id']})")
+        typer.echo(f"would run: {exe or spec.exe} (agent={agent} workspace={wi['name']} branch={branch_} commit={ctx['id']})")
         return
     if not exe:
-        fail("`claude` not found. Install Claude Code (https://code.claude.com/docs) and log in, then retry.")
-    typer.echo(f"starting clean Claude session on {wi['name']}/{branch_} @ {ctx['id'][:8]}")
-    sys.exit(subprocess.call([exe], env=env))  # no shell
+        fail(f"`{spec.exe}` not found. Install it and log in with your own account, then retry.")
+    typer.echo(f"starting clean {agent} session on {wi['name']}/{branch_} @ {ctx['id'][:8]}")
+    if agent != "claude":
+        typer.echo("note: context loads through the MCP get_context tool; ask the agent to call it first "
+                   f"(see `contextgit agents setup {agent}`).")
+    sys.exit(subprocess.call(ag.interactive_command(agent), env=env))  # no shell
+
+
+agents_app = typer.Typer(help="Agent CLI adapters (Claude Code, Codex, Gemini).", no_args_is_help=True)
+app.add_typer(agents_app, name="agents")
+
+
+@agents_app.command("list")
+def agents_list():
+    """Show supported agents and whether each CLI is installed."""
+    from . import agents as ag
+    for n in ag.AGENT_NAMES:
+        typer.echo(f"{n}\t{'installed' if ag.installed(n) else 'not found'}\t{ag.AGENTS[n].startup_context}")
+
+
+@agents_app.command("setup")
+def agents_setup(agent: str, snippet: bool = typer.Option(False, help="Print config that forwards session variables.")):
+    """Print (never execute) the MCP registration command, or --snippet for config text."""
+    import shlex
+
+    from . import agents as ag
+    exe = shutil.which("contextgit") or "contextgit"
+    try:
+        out = ag.config_snippet(agent, exe) if snippet else shlex.join(ag.register_command(agent, exe))
+    except ValueError as e:
+        fail(str(e))
+    typer.echo(out)
 
 
 @app.command()

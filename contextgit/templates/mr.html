@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block title %}Merge request · ContextGit{% endblock %}{% block body %}
+<p><a href="/ui/{{ wid }}">← workspace</a></p>
+<h1>{{ mr.source }} → {{ mr.target }} <span class="tag {{ 'added' if mr.status=='merged' else 'deleted' if mr.status=='stale' else 'modified' }}">{{ mr.status }}</span></h1>
+<p class="mut">Pinned: base <code>{{ mr.base[:8] }}</code> · target <code>{{ mr.target_head[:8] }}</code> · source <code>{{ mr.source_head[:8] }}</code>{% if mr.merged_commit %} · merged as <code>{{ mr.merged_commit[:8] }}</code>{% endif %}</p>
+{% if mr.status == 'stale' %}<p class="err" role="alert">A branch moved since this request was opened. Open a new merge request and re-review.</p>{% endif %}
+<form method="post" action="/ui/{{ wid }}/mr/{{ mr.id }}/review"><input type="hidden" name="csrf" value="{{ csrf }}">
+<h2>Non-conflicting changes</h2>
+{% for c in mr.clean_changes %}<label class="card row"><input type="checkbox" name="sel:{{ c.type }}:{{ c.id }}" {{ 'checked' if c.selected }} {{ 'disabled' if mr.status != 'open' or role == 'viewer' }}>
+<span class="tag {{ c.change }}">{{ c.change }}</span> {{ c.type }} <code>{{ c.id }}</code></label>{% else %}<p class="mut">None.</p>{% endfor %}
+<h2>Conflicts</h2>
+{% for c in mr.conflicts %}<fieldset class="card"><legend><code>{{ c.id }}</code> ({{ c.type }})</legend>
+<div class="cols">{% for side in ['base','target','source'] %}<div><strong>{{ side }}</strong><pre>{% if c[side] is none %}(missing){% else %}{{ pretty(c[side]) }}{% endif %}</pre></div>{% endfor %}</div>
+{% if c.source_diff %}<pre>{{ c.source_diff }}</pre>{% endif %}
+{% for ch, lbl in [('take_source','Take source'),('keep_target','Keep target'),('custom','Custom value')] %}<label><input type="radio" name="res:{{ c.type }}:{{ c.id }}" value="{{ ch }}" {{ 'checked' if c.resolution and c.resolution.choice==ch }} {{ 'disabled' if mr.status != 'open' or role == 'viewer' }}> {{ lbl }}</label> {% endfor %}
+<br><label>Custom (JSON entry, or file text)<br><textarea name="custom:{{ c.type }}:{{ c.id }}" rows="3" cols="60">{% if c.resolution and c.resolution.choice=='custom' %}{{ pretty(c.resolution.value) }}{% endif %}</textarea></label></fieldset>
+{% else %}<p class="mut">None.</p>{% endfor %}
+{% if mr.advisory_duplicates %}<h2>Advisory</h2>{% for d in mr.advisory_duplicates %}<p>Possible overlap between <code>{{ d.keys[0] }}</code> and <code>{{ d.keys[1] }}</code> <span class="mut">({{ d.heuristic }}; heuristic only)</span></p>{% endfor %}{% endif %}
+{% if mr.status == 'open' and role != 'viewer' %}<button class="sec">Save review</button>{% endif %}</form>
+<p class="mut">Partial merges: changes you exclude stay on the source branch, but later three-way merges may treat them as already merged. Re-propose them explicitly if needed.</p>
+{% if mr.status == 'open' %}<form method="post" action="/ui/{{ wid }}/mr/{{ mr.id }}/merge"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% if role == 'owner' or (role == 'editor' and mr.target != 'main') %}<button {{ 'disabled' if not mr.can_merge }}>Approve and merge</button>{% if not mr.can_merge %} <span class="mut">Resolve every conflict first.</span>{% endif %}
+{% else %}<span class="mut">Only an owner can merge into main.</span>{% endif %}</form>{% endif %}{% endblock %}

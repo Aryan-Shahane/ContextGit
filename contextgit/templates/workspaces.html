@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Workspaces · ContextGit{% endblock %}{% block body %}
+<h1>Workspaces</h1>
+{% if workspaces %}<table><thead><tr><th>Name</th><th>Your role</th></tr></thead><tbody>
+{% for w in workspaces %}<tr><td><a href="/ui/{{ w.id }}">{{ w.name }}</a></td><td>{{ w.role }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="mut">No workspaces yet.</p>{% endif %}
+<div class="cols"><form method="post" action="/ui/workspaces" class="card"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="n">New workspace name</label><br><input id="n" name="name" required> <button>Create</button></form>
+<form method="post" action="/ui/join" class="card"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="c">Invitation code</label><br><input id="c" name="code" required autocomplete="off"> <button>Join</button></form></div>{% endblock %}

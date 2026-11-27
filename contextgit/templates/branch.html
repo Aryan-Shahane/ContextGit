@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}{{ name }} · ContextGit{% endblock %}{% block body %}
+<p><a href="/ui/{{ wid }}">← workspace</a></p><h1>{{ name }} <code>{{ commit.id[:8] }}</code></h1>
+<form method="get" action="/ui/{{ wid }}/diff" class="row"><input type="hidden" name="b" value="{{ name }}"><label>Compare with <select name="a">{% for b in branches %}<option>{{ b.name }}</option>{% endfor %}</select></label><button class="sec">Compare</button></form>
+<h2>Entries</h2><table><thead><tr><th>Key</th><th>Kind</th><th>Status</th><th>Value</th><th>Provenance</th></tr></thead><tbody>
+{% for k, e in snap.entries|dictsort %}<tr><td><code>{{ k }}</code></td><td>{{ e.kind }}</td><td>{{ e.status }}</td><td><strong>{{ e.title }}</strong>: {{ e.value }}</td><td>{{ e.provenance.source or '' }}</td></tr>{% else %}<tr><td colspan="5" class="mut">No entries</td></tr>{% endfor %}</tbody></table>
+<h2>Files</h2>{% for p, c in snap.files|dictsort %}<details class="card"><summary><code>{{ p }}</code></summary><pre>{{ c }}</pre></details>{% else %}<p class="mut">No files</p>{% endfor %}
+<h2>Commits</h2><table><thead><tr><th>Commit</th><th>Author</th><th>Message</th></tr></thead><tbody>{% for h in history %}<tr><td><code>{{ h.id[:8] }}</code></td><td>{{ h.author }}</td><td>{{ h.message }}</td></tr>{% endfor %}</tbody></table>
+<h2>Copyable context</h2><pre>{{ copyable }}</pre>{% endblock %}

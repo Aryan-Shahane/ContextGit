@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Diff · ContextGit{% endblock %}{% block body %}
+<p><a href="/ui/{{ wid }}">← workspace</a></p><h1>{{ a }} → {{ b }}</h1>
+<form method="get" class="row"><label>From <select name="a">{% for x in branches %}<option {{ 'selected' if x.name==a }}>{{ x.name }}</option>{% endfor %}</select></label>
+<label>To <select name="b">{% for x in branches %}<option {{ 'selected' if x.name==b }}>{{ x.name }}</option>{% endfor %}</select></label><button class="sec">Compare</button></form>
+{% if not d.entries and not d.files %}<p class="mut">No differences.</p>{% endif %}
+{% for e in d.entries %}<div class="card"><span class="tag {{ e.change }}">{{ e.change }}</span> <code>{{ e.key }}</code>{% if e.provenance_only %} <span class="mut">(provenance only)</span>{% endif %}
+{% if e.before %}<div class="dl"><span class="d">− {{ e.before.status }}: {{ e.before.value }}</span></div>{% endif %}{% if e.after %}<div class="dl"><span class="a">+ {{ e.after.status }}: {{ e.after.value }}</span></div>{% endif %}</div>{% endfor %}
+{% for f in d.files %}<div class="card"><span class="tag {{ f.change }}">{{ f.change }}</span> <code>{{ f.path }}</code><pre>{{ f.diff }}</pre></div>{% endfor %}{% endblock %}

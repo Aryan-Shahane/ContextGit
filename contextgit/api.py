@@ -101,6 +101,12 @@ def create_app(db_path: str | None = None, *, secure_cookies: bool = False) -> F
     def ws_of(workspace: str, user=Depends(current_user), s=Depends(db)) -> str:
         return svc.resolve_workspace(s, user, workspace)
 
+    from fastapi.staticfiles import StaticFiles
+
+    from .dashboard import make_router
+    app.mount("/static", StaticFiles(directory=str(__import__("pathlib").Path(__file__).parent / "static")), name="static")
+    app.include_router(make_router(app))
+
     @app.get("/health")
     def health():
         return {"status": "ok"}

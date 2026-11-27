@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Sign in · ContextGit{% endblock %}{% block body %}
+<h1>Sign in</h1><form method="post" action="/login" class="card">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label for="token">ContextGit token</label><br><input id="token" name="token" type="password" autocomplete="off" required size="48"></p>
+{% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+<button>Sign in</button> <p class="mut">Tokens are issued by the server operator with <code>contextgit admin create-user</code>.</p></form>{% endblock %}
